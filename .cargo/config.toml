@@ -1,0 +1,5 @@
+[env]
+# The tests compare with the system's PCRE2 (Homebrew's on a Mac), found through pkg-config: the
+# version PHP links (10.49 for PHP 8.5). The copy the `pcre2` crate bundles is 10.45, which measures
+# some patterns' minimum length differently (`study`).
+PCRE2_SYS_STATIC = "0"
