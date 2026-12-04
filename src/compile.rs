@@ -91,8 +91,8 @@ pub(crate) enum Anchor {
 }
 
 /// One of the pattern's top-level branches: where it starts, and the unbounded single-byte repeat it
-/// starts with, if any, before only what consumes nothing (assertions, a capture's start when no
-/// backreference reads it).
+/// starts with, if any, before only what consumes nothing (assertions; a capture's start and a
+/// lookaround when no backreference reads a capture).
 ///
 /// When an attempt at a branch fails after that repeat took the bytes up to some position, an
 /// attempt from a later start before that position would take the bytes up to the same position
@@ -119,6 +119,10 @@ pub(crate) struct Program {
     pub(crate) anchor: Anchor,
     /// PCRE2's minimum length (`study`): a search gives up where less of the subject is left.
     pub(crate) min_length: usize,
+    /// Per instruction, its number among the single-byte repeats (`UNSET` for any other): a
+    /// search's caches of repeat runs hold one entry per repeat, not per instruction.
+    pub(crate) repeat_numbers: Vec<usize>,
+    pub(crate) repeats: usize,
 }
 
 /// The bytes that can come next, as far as compiling can tell.
@@ -348,7 +352,9 @@ pub(crate) fn compile(node: &Node, captures: usize) -> Result<Program, ParseErro
                 match &insts[pc] {
                     Inst::Assert(_) | Inst::Keep => pc += 1,
                     Inst::Open(_) if !reads_captures => pc += 1,
-                    Inst::Look { end, .. } => pc = *end,
+                    // A lookaround may capture what a backreference reads: from a later start it
+                    // captures otherwise, and the attempt is no subset of the one that failed.
+                    Inst::Look { end, .. } if !reads_captures => pc = *end,
                     Inst::Repeat {
                         max: usize::MAX, ..
                     } => break Some(pc),
@@ -359,9 +365,24 @@ pub(crate) fn compile(node: &Node, captures: usize) -> Result<Program, ParseErro
         })
         .collect();
     let (start_bytes, nullable) = first(&node, Use::StartBytes);
+    let mut repeats = 0;
+    let repeat_numbers = compiler
+        .insts
+        .iter()
+        .map(|inst| {
+            if matches!(inst, Inst::Repeat { .. }) {
+                repeats += 1;
+                repeats - 1
+            } else {
+                UNSET
+            }
+        })
+        .collect();
     Ok(Program {
         branches,
         required: required(&node),
+        repeat_numbers,
+        repeats,
         insts: compiler.insts,
         slots: 2 * (captures + 1),
         groups: captures + 1,

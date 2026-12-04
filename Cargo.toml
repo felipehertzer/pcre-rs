@@ -1,6 +1,6 @@
 [package]
 name = "pcre-rs"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2024"
 description = "PCRE2-compatible regular expressions in pure Rust: backtracking, lookaround, backreferences, possessive and atomic groups, matched over bytes as PHP's preg functions match them"
 license = "MIT"

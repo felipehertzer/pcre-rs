@@ -36,7 +36,7 @@ over bytes, with PCRE2's own decisions where they change the answer.
 
 ```toml
 [dependencies]
-pcre-rs = { git = "https://github.com/felipehertzer/pcre-rs", tag = "v0.1.0" }
+pcre-rs = { git = "https://github.com/felipehertzer/pcre-rs", tag = "v0.1.1" }
 ```
 
 The crate is `pcre-rs`; in code it is `pcre_rs`. It uses edition 2024 and is built and

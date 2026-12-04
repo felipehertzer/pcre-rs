@@ -66,6 +66,8 @@ pub(crate) struct Search<'p, 's> {
     /// the last place in there where what follows can start (`UNSET` for none). Many attempts give
     /// back from the same end; each scans only what the ones before did not.
     restarts: Vec<(usize, usize, usize)>,
+    /// The last attempt matched, leaving its captures in the state.
+    matched: bool,
 }
 
 fn is_word(byte: u8) -> bool {
@@ -95,14 +97,16 @@ impl<'p, 's> Search<'p, 's> {
             leading_end: None,
             runs: Vec::new(),
             restarts: Vec::new(),
+            matched: false,
         }
     }
 
     /// Where a run of `set`'s bytes from `position` ends (repeat `inst`'s run).
     fn run_end(&mut self, inst: usize, set: &ByteSet, position: usize) -> usize {
         if self.runs.is_empty() {
-            self.runs = vec![(UNSET, UNSET); self.program.insts.len()];
+            self.runs = vec![(UNSET, UNSET); self.program.repeats];
         }
+        let inst = self.program.repeat_numbers[inst];
         let subject = self.subject;
         let (from, end) = self.runs[inst];
         let (from, end) = if from != UNSET && from <= position && position <= end {
@@ -139,8 +143,9 @@ impl<'p, 's> Search<'p, 's> {
         at: usize,
     ) -> Option<usize> {
         if self.restarts.is_empty() {
-            self.restarts = vec![(UNSET, UNSET, UNSET); self.program.insts.len()];
+            self.restarts = vec![(UNSET, UNSET, UNSET); self.program.repeats];
         }
+        let inst = self.program.repeat_numbers[inst];
         let subject = self.subject;
         let (known, scanned, found) = self.restarts[inst];
         let from = if known == at {
@@ -170,9 +175,14 @@ impl<'p, 's> Search<'p, 's> {
         start: usize,
         branch: usize,
     ) -> Result<Option<usize>, LimitExceeded> {
-        self.slots.fill(UNSET);
-        self.registers.fill(0);
-        self.opens.fill(UNSET);
+        // A failed attempt leaves the state as it found it: every write pushes an undo frame, and
+        // failing pops them all. Only a match leaves it changed.
+        if self.matched {
+            self.slots.fill(UNSET);
+            self.registers.fill(0);
+            self.opens.fill(UNSET);
+            self.matched = false;
+        }
         self.slots[0] = start;
         let branch = &self.program.branches[branch];
         self.leading = branch.leading;
@@ -181,6 +191,7 @@ impl<'p, 's> Search<'p, 's> {
         Ok(found.map(|(end, stack)| {
             self.pool.push(stack);
             self.slots[1] = end;
+            self.matched = true;
             end
         }))
     }

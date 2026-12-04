@@ -128,3 +128,21 @@ fn repeated_lookarounds_run_again() {
         Some(vec![Some((0, 0)), Some((0, 2))])
     );
 }
+
+#[test]
+fn a_later_start_is_tried_when_a_lookahead_captures_what_a_backreference_reads() {
+    // From 5, the attempts at 5 and 6 fail after `\w*` ran; the lookahead at 8 captures ".c",
+    // which `\1` reads, as it did not from 5: 8 is tried, as PCRE2 tries it.
+    let pattern = r"(?=\D+?(..)*?1)\w*\1";
+    let found = Some(vec![Some((8, 11)), Some((9, 11))]);
+    assert_eq!(groups(pattern, " @b\nc c1_.c1b", 5), found);
+    assert_eq!(groups(pattern, " @b\nc c1_.c1b", 8), found);
+    assert_eq!(
+        groups(
+            r"(?=\D{1,3}?((?!^)[^\n][^a@])*?1{1,3})\w*\1(?<![ab][ab]\s){2,}",
+            " @b\nc c1_.c1b",
+            5
+        ),
+        found
+    );
+}
